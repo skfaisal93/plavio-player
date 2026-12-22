@@ -1,0 +1,64 @@
+{
+  "name": "plavio-player",
+  "version": "0.1.0",
+  "description": "A web video player for HLS and MP4, with the controls and shortcuts people already know",
+  "keywords": [
+    "video",
+    "player",
+    "video-player",
+    "hls",
+    "hls.js",
+    "react",
+    "captions"
+  ],
+  "license": "MIT",
+  "author": "Faisal Shaikh",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/skfaisal93/plavio-player.git"
+  },
+  "homepage": "https://skfaisal93.github.io/plavio-player/demo/",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./style.css": "./dist/style.css",
+    "./standalone": "./dist/plavio.js"
+  },
+  "files": [
+    "dist",
+    "THIRD_PARTY_LICENSES.txt"
+  ],
+  "sideEffects": [
+    "*.css",
+    "./dist/plavio.js"
+  ],
+  "jsdelivr": "./dist/plavio.js",
+  "unpkg": "./dist/plavio.js",
+  "scripts": {
+    "demo": "npm run build && vite --open /demo/",
+    "build": "vite build && vite build --mode standalone && tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit"
+  },
+  "peerDependencies": {
+    "react": ">=18",
+    "react-dom": ">=18"
+  },
+  "dependencies": {
+    "hls.js": "^1.7.5"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "preact": "^11.3.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5"
+  }
+}
