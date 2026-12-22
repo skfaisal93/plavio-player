@@ -12,7 +12,7 @@ A video player for the web that plays HLS streams and ordinary video files. It w
 
 ```html
 <div id="player"></div>
-<script src="https://cdn.jsdelivr.net/gh/skfaisal93/plavio-player@0.1.0/dist/plavio.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/skfaisal93/plavio-player@0.2.0/dist/plavio.js"></script>
 <script>
   const player = Plavio.mount('#player', {
     src: 'https://example.com/video.m3u8',
@@ -66,9 +66,10 @@ Only `src` is required. The React component takes these as props.
 | `autoPlay` | Off by default. Browsers may still ask for a click first. |
 | `title`, `subtitle` | The subtitle only shows on the lock screen. |
 | `poster`, `artwork` | Artwork is for the lock screen. The poster is used if you leave it out. |
-| `accent` | Any CSS colour. For dark ones, set `--on-accent` to a light colour too. |
+| `accent` | Any CSS colour, see [Colours](#colours). |
 | `previous`, `next` | `{ title, duration, onSelect }`. Change `src` in `onSelect`. |
 | `hotkeys` | `'page'` (default), `'focus'` or `'off'`. |
+| `hide` | Controls to leave out, see [Hiding controls](#hiding-controls). |
 | `theater`, `onTheaterChange` | The theatre button shows when you give the callback. Resizing is up to your page. |
 | `onTimeUpdate`, `onPause`, `onEnded` | The first two get the time in seconds. |
 | `onCopyLink` | Adds "Copy link" to the right-click menu. Gets the time for a link to this moment. |
@@ -76,6 +77,26 @@ Only `src` is required. The React component takes these as props.
 | `crossOrigin` | Passed to the video element. Needed for caption files on another domain. |
 | `className` | |
 | `children` | React only. Drawn over the picture, for your own end screen. |
+
+### Hiding controls
+
+```js
+Plavio.mount('#player', { src: '…', hide: ['pip', 'sleep', 'speed'] });
+```
+
+The names are `volume`, `time`, `title`, `autoplay`, `captions`, `settings`, `speed`, `quality`, `sleep`, `pip`, `fullscreen` and `contextMenu`. Hiding a control also turns off its keyboard shortcut, and the player goes back to the default for it. If someone muted a video elsewhere on your site, a player without a volume button still has sound. Hiding `autoplay` only removes the switch.
+
+Previous, next, theatre mode, the back arrow and "Copy link" don't need this. They only show when you pass their option.
+
+### Colours
+
+`accent` colours the progress line and the main buttons. The icons on those buttons are dark, so with a dark accent make them light in your own CSS:
+
+```css
+#player .plavio-player { --on-accent: #fff; }
+```
+
+### Resuming
 
 To carry on where someone stopped, save the time from `onPause` and pass it back as `startAt`.
 

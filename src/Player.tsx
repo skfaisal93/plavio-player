@@ -13,6 +13,8 @@ export type Neighbor = {
     duration?: number;
     onSelect: () => void;
 };
+/** What `hide` can take away. The rest only shows when its own option is given. */
+export type Control = 'volume' | 'time' | 'title' | 'autoplay' | 'captions' | 'settings' | 'speed' | 'quality' | 'sleep' | 'pip' | 'fullscreen' | 'contextMenu';
 export type CaptionFile = { src: string; lang: string; label: string };
 export type PlayerHandle = {
     readonly video: HTMLVideoElement | null;
@@ -45,6 +47,8 @@ export type PlayerProps = {
     next?: Neighbor;
     /** 'page' listens everywhere on the page, 'focus' only while the player has the focus. */
     hotkeys?: 'page' | 'focus' | 'off';
+    /** Controls to leave out, together with their shortcuts and whatever the visitor chose for them before. */
+    hide?: Control[];
     theater?: boolean;
     /** The theatre button only shows when this is given. The page does the resizing. */
     onTheaterChange?: (on: boolean) => void;
@@ -119,8 +123,14 @@ export const Player = forwardRef<PlayerHandle, PlayerProps>(function Player(p, r
     const me = useRef({}).current;
     const claim = useCallback(() => { active = me; }, [me]);
     useEffect(() => { active ??= me; return () => { if (active === me) active = null; }; }, [me]);
-    const stream = useStream(video, p.src, p.type, p.startAt ?? 0, p.captions);
-    const lines = useCues(video, prefs.captions);
+    const hidden = (c: Control) => !!p.hide?.includes(c);
+    // Without its button a saved choice could never be undone: a muted player would stay muted.
+    const volume = hidden('volume') ? 1 : prefs.volume;
+    const muted = !hidden('volume') && prefs.muted;
+    const rate = hidden('speed') ? 1 : prefs.rate;
+    const lang = hidden('captions') ? '' : prefs.captions;
+    const stream = useStream(video, p.src, p.type, p.startAt ?? 0, hidden('quality') ? 0 : prefs.quality, p.captions);
+    const lines = useCues(video, lang);
 
     const paused = useMedia(video, 'play pause playing ended emptied', v => v.paused, true);
     const ended = useMedia(video, 'play playing ended seeking emptied', v => v.ended, false);
@@ -221,13 +231,16 @@ export const Player = forwardRef<PlayerHandle, PlayerProps>(function Player(p, r
 
     // ---- keeping the element in step -------------------------------------------------------------
 
-    useEffect(() => { if (video) { video.volume = prefs.volume; video.muted = prefs.muted; } }, [video, prefs.volume, prefs.muted]);
+    useEffect(() => { if (video) { video.volume = volume; video.muted = muted; } }, [video, volume, muted]);
     // A new source resets the rate, so it is set again each time one loads.
     const loads = useMedia(video, 'loadedmetadata', v => v.currentSrc, '');
-    useEffect(() => { if (video) { video.defaultPlaybackRate = prefs.rate; video.playbackRate = fast ? 2 : prefs.rate; } }, [video, prefs.rate, fast, loads]);
+    useEffect(() => { if (video) { video.defaultPlaybackRate = rate; video.playbackRate = fast ? 2 : rate; } }, [video, rate, fast, loads]);
     useEffect(() => { if (video) video.loop = loop; }, [video, loop]);
+    // Hidden while a quality is pinned: back to following the connection, and the other way round.
+    const autoOnly = hidden('quality');
+    useEffect(() => { stream.pin(autoOnly ? 0 : getPrefs().quality, true); }, [stream.pin, autoOnly]);
     // A remembered language this video does not have stays remembered for the next one.
-    useEffect(() => { stream.setCaption(prefs.captions); }, [stream.setCaption, stream.captions, prefs.captions]);
+    useEffect(() => { stream.setCaption(lang); }, [stream.setCaption, stream.captions, lang]);
 
     // The first video waits for a press unless autoPlay is on. The ones after it just carry on.
     const starting = useRef(false);
@@ -333,7 +346,7 @@ export const Player = forwardRef<PlayerHandle, PlayerProps>(function Player(p, r
     const onDown = (e: React.PointerEvent) => {
         if (e.button !== 0) return;
         // Held down: twice the speed until let go.
-        const state = { held: false, timer: setTimeout(() => { if (video && !video.paused) { state.held = true; setFast(true); } }, 500) };
+        const state = { held: false, timer: setTimeout(() => { if (video && !video.paused && !hidden('speed')) { state.held = true; setFast(true); } }, 500) };
         press.current = state;
     };
     const onUp = (e: React.PointerEvent) => {
@@ -363,6 +376,8 @@ export const Player = forwardRef<PlayerHandle, PlayerProps>(function Player(p, r
             if (!inside && (hotkeys === 'focus' || active !== me || t.closest('dialog, [role=dialog]'))) return;
             const button = t.closest('button, a, [role=slider], input');
             const k = e.key;
+            const control = KEY_CONTROLS[k.toLowerCase()];
+            if (control && cb.current.hide?.includes(control)) return;
             let did = true;
             if (k === ' ' && button) return;
             if (k === 'Enter' && button) return;
@@ -409,7 +424,12 @@ export const Player = forwardRef<PlayerHandle, PlayerProps>(function Player(p, r
 
     const badge = stream.height >= 720 ? 'HD' : '';
     const covered = !!p.children || (over && !!p.next);
-    const canPip = typeof document !== 'undefined' && document.pictureInPictureEnabled;
+    const canPip = !hidden('pip') && typeof document !== 'undefined' && document.pictureInPictureEnabled;
+    const series = !!(p.previous || p.next);
+    const hasCaptions = !hidden('captions') && stream.captions.length > 0;
+    const hasQuality = !hidden('quality') && stream.heights.length > 0;
+    // No button for a menu with nothing in it.
+    const hasSettings = !hidden('settings') && (hasCaptions || hasQuality || !hidden('speed') || !hidden('sleep') || (compact && series && !hidden('autoplay')));
 
     return (
         <div
@@ -427,10 +447,11 @@ export const Player = forwardRef<PlayerHandle, PlayerProps>(function Player(p, r
             <div
                 className={css.picture} data-picture=""
                 onPointerDown={onDown} onPointerUp={onUp} onPointerCancel={release} onPointerLeave={release}
-                onDoubleClick={e => { if ((e.nativeEvent as PointerEvent).pointerType !== 'touch' && !coarse()) fullscreen(); }}
+                onDoubleClick={e => { if ((e.nativeEvent as PointerEvent).pointerType !== 'touch' && !coarse() && !hidden('fullscreen')) fullscreen(); }}
                 onContextMenu={e => {
-                    e.preventDefault();
                     release();
+                    if (hidden('contextMenu')) return;
+                    e.preventDefault();
                     if (coarse()) return;
                     const r = box.current!.getBoundingClientRect();
                     setMenu(null);
@@ -454,16 +475,16 @@ export const Player = forwardRef<PlayerHandle, PlayerProps>(function Player(p, r
 
             <div className={css.topbar}>
                 {p.onBack && <button type="button" data-back="" onClick={p.onBack} aria-label="Back"><G n="back" /></button>}
-                <p>{p.title}</p>
-                <button type="button" data-menu="" aria-label="Settings" aria-expanded={!!menu} onClick={() => setMenu(m => (m ? null : 'root'))}><G n="settings" /></button>
+                <p>{!hidden('title') && p.title}</p>
+                {hasSettings && <button type="button" data-menu="" aria-label="Settings" aria-expanded={!!menu} onClick={() => setMenu(m => (m ? null : 'root'))}><G n="settings" /></button>}
             </div>
 
             {/* A phone's big buttons, in the middle of the picture; also the one press a browser may ask for. */}
             {!covered && !stream.failed && (
                 <div className={css.middle} data-blocked={blocked || undefined}>
-                    {(p.previous || p.next) && <button type="button" disabled={!p.previous} onClick={p.previous?.onSelect} aria-label="Previous video"><G n="prev" size={30} /></button>}
+                    {series && <button type="button" disabled={!p.previous} onClick={p.previous?.onSelect} aria-label="Previous video"><G n="prev" size={30} /></button>}
                     <button type="button" data-main="" onClick={() => toggle(false)} aria-label={paused ? 'Play' : 'Pause'}><G n={ended ? 'replay' : paused ? 'play' : 'pause'} size={42} /></button>
-                    {(p.previous || p.next) && <button type="button" disabled={!p.next} onClick={p.next?.onSelect} aria-label="Next video"><G n="next" size={30} /></button>}
+                    {series && <button type="button" disabled={!p.next} onClick={p.next?.onSelect} aria-label="Next video"><G n="next" size={30} /></button>}
                 </div>
             )}
 
@@ -475,25 +496,25 @@ export const Player = forwardRef<PlayerHandle, PlayerProps>(function Player(p, r
                     <Tip label={ended ? 'Replay' : paused ? 'Play' : 'Pause'} k="k"><button type="button" className={css.wide} onClick={() => toggle(false)} aria-label={paused ? 'Play' : 'Pause'}><G n={ended ? 'replay' : paused ? 'play' : 'pause'} size={30} /></button></Tip>
                     {p.previous && <Tip label={`Previous: ${p.previous.title}`} k="Shift+P"><button type="button" className={css.wide} onClick={p.previous.onSelect} aria-label="Previous video"><G n="prev" /></button></Tip>}
                     {p.next && <Tip label={`Next: ${p.next.title}`} k="Shift+N"><button type="button" className={css.wide} onClick={p.next.onSelect} aria-label="Next video"><G n="next" /></button></Tip>}
-                    <div className={css.volume}>
+                    {!hidden('volume') && <div className={css.volume}>
                         <Tip label={prefs.muted ? 'Unmute' : 'Mute'} k="m"><button type="button" onClick={mute} aria-label={prefs.muted ? 'Unmute' : 'Mute'}><G n={prefs.muted ? 'muted' : prefs.volume < 0.5 ? 'volumeLow' : 'volume'} /></button></Tip>
                         <input type="range" min={0} max={100} value={prefs.muted ? 0 : Math.round(prefs.volume * 100)} aria-label="Volume" style={{ '--at': `${prefs.muted ? 0 : prefs.volume * 100}%` } as React.CSSProperties} onChange={e => setVolume(Number(e.target.value) / 100)} />
-                    </div>
-                    <Time video={video} duration={duration} remaining={prefs.remaining} />
-                    {p.title && <p className={css.now}>{p.title}</p>}
+                    </div>}
+                    {!hidden('time') && <Time video={video} duration={duration} remaining={prefs.remaining} />}
+                    {p.title && !hidden('title') && <p className={css.now}>{p.title}</p>}
                     <span className={css.gap} />
-                    {(p.previous || p.next) && <Tip label={`Autoplay is ${autoplay ? 'on' : 'off'}`}><button type="button" className={`${css.auto} ${css.wide}`} role="switch" aria-checked={autoplay} aria-label="Autoplay the next video" onClick={() => setPrefs({ autoplay: !autoplay })}><i><G n={autoplay ? 'play' : 'pause'} size={11} /></i></button></Tip>}
-                    {stream.captions.length > 0 && <Tip label="Captions" k="c"><button type="button" className={css.underlined} aria-pressed={!!prefs.captions} aria-label="Captions" onClick={toggleCaptions}><G n="captions" /></button></Tip>}
-                    <Tip label="Settings" off={!!menu}><button type="button" className={css.gear} data-menu="" aria-label="Settings" aria-expanded={!!menu} onClick={() => { setContext(null); setMenu(m => (m ? null : 'root')); }}><G n="settings" />{badge && <b>{badge}</b>}</button></Tip>
+                    {series && !hidden('autoplay') && <Tip label={`Autoplay is ${autoplay ? 'on' : 'off'}`}><button type="button" className={`${css.auto} ${css.wide}`} role="switch" aria-checked={autoplay} aria-label="Autoplay the next video" onClick={() => setPrefs({ autoplay: !autoplay })}><i><G n={autoplay ? 'play' : 'pause'} size={11} /></i></button></Tip>}
+                    {hasCaptions && <Tip label="Captions" k="c"><button type="button" className={css.underlined} aria-pressed={!!prefs.captions} aria-label="Captions" onClick={toggleCaptions}><G n="captions" /></button></Tip>}
+                    {hasSettings && <Tip label="Settings" off={!!menu}><button type="button" className={css.gear} data-menu="" aria-label="Settings" aria-expanded={!!menu} onClick={() => { setContext(null); setMenu(m => (m ? null : 'root')); }}><G n="settings" />{badge && <b>{badge}</b>}</button></Tip>}
                     {canPip && <Tip label="Small window" k="i"><button type="button" className={css.wide} aria-label="Play in a small window" onClick={mini}><G n="mini" /></button></Tip>}
                     {p.onTheaterChange && <Tip label={p.theater ? 'Default view' : 'Theatre mode'} k="t"><button type="button" className={css.theaterButton} aria-pressed={!!p.theater} aria-label="Theatre mode" onClick={theater}><G n={p.theater ? 'theaterExit' : 'theater'} size={26} /></button></Tip>}
-                    <Tip label={full ? 'Exit full screen' : 'Full screen'} k="f" end><button type="button" aria-label={full ? 'Exit full screen' : 'Full screen'} onClick={fullscreen}><G n={full ? 'fullExit' : 'full'} /></button></Tip>
+                    {!hidden('fullscreen') && <Tip label={full ? 'Exit full screen' : 'Full screen'} k="f" end><button type="button" aria-label={full ? 'Exit full screen' : 'Full screen'} onClick={fullscreen}><G n={full ? 'fullExit' : 'full'} /></button></Tip>}
                 </div>
             </div>
 
-            {menu && (
+            {menu && hasSettings && (
                 <Settings
-                    page={menu} go={setMenu} stream={stream} prefs={prefs} series={!!(p.previous || p.next)} sleepAt={sleepAt}
+                    page={menu} go={setMenu} stream={stream} prefs={prefs} hidden={hidden} series={series} sleepAt={sleepAt}
                     onSpeed={setRate} onQuality={quality} onCaptions={captions} onSleep={setSleepAt}
                 />
             )}
@@ -507,7 +528,7 @@ export const Player = forwardRef<PlayerHandle, PlayerProps>(function Player(p, r
                 </div>
             )}
             {stats && video && <Stats video={video} stream={stream} onClose={() => setStats(false)} />}
-            {help && <Help series={!!(p.previous || p.next)} theater={!!p.onTheaterChange} onClose={() => setHelp(false)} />}
+            {help && <Help hidden={hidden} series={series} theater={!!p.onTheaterChange} onClose={() => setHelp(false)} />}
         </div>
     );
 });
@@ -604,8 +625,8 @@ const Tip = ({ label, k, off, end, children }: { label: string; k?: string; off?
 
 type Page = 'root' | 'speed' | 'quality' | 'captions' | 'size' | 'sleep';
 
-function Settings({ page, go, stream, prefs, series, sleepAt, onSpeed, onQuality, onCaptions, onSleep }: {
-    page: Page; go: (p: Page | null) => void; stream: ReturnType<typeof useStream>; prefs: ReturnType<typeof usePrefs>; series: boolean; sleepAt: number | 'end' | null;
+function Settings({ page, go, stream, prefs, hidden, series, sleepAt, onSpeed, onQuality, onCaptions, onSleep }: {
+    page: Page; go: (p: Page | null) => void; stream: ReturnType<typeof useStream>; prefs: ReturnType<typeof usePrefs>; hidden: (c: Control) => boolean; series: boolean; sleepAt: number | 'end' | null;
     onSpeed: (r: number) => void; onQuality: (h: number) => void; onCaptions: (l: string) => void; onSleep: (a: number | 'end' | null) => void;
 }) {
     const ref = useRef<HTMLDivElement>(null);
@@ -635,11 +656,11 @@ function Settings({ page, go, stream, prefs, series, sleepAt, onSpeed, onQuality
         <div ref={ref} className={css.menu} data-menu="" role="menu" aria-label="Settings" onKeyDown={onKeyDown}>
             {page === 'root' && (
                 <>
-                    {series && <button type="button" role="menuitemcheckbox" aria-checked={prefs.autoplay} className={css.phoneRow} onClick={() => setPrefs({ autoplay: !prefs.autoplay })}><G n="next" size={22} /><span>Autoplay next video</span><small>{prefs.autoplay ? 'On' : 'Off'}</small></button>}
-                    {stream.captions.length > 0 && row('captions', 'captions', 'Captions', caption)}
-                    {row('sleep', 'moon', 'Sleep timer', sleeping)}
-                    {row('speed', 'speed', 'Playback speed', speedName(prefs.rate))}
-                    {stream.heights.length > 0 && row('quality', 'quality', 'Quality', pinned ? `${pinned}p` : auto)}
+                    {series && !hidden('autoplay') && <button type="button" role="menuitemcheckbox" aria-checked={prefs.autoplay} className={css.phoneRow} onClick={() => setPrefs({ autoplay: !prefs.autoplay })}><G n="next" size={22} /><span>Autoplay next video</span><small>{prefs.autoplay ? 'On' : 'Off'}</small></button>}
+                    {!hidden('captions') && stream.captions.length > 0 && row('captions', 'captions', 'Captions', caption)}
+                    {!hidden('sleep') && row('sleep', 'moon', 'Sleep timer', sleeping)}
+                    {!hidden('speed') && row('speed', 'speed', 'Playback speed', speedName(prefs.rate))}
+                    {!hidden('quality') && stream.heights.length > 0 && row('quality', 'quality', 'Quality', pinned ? `${pinned}p` : auto)}
                 </>
             )}
             {page === 'speed' && list('Playback speed', SPEEDS.map(r => ({ label: speedName(r), on: prefs.rate === r, pick: () => onSpeed(r) })))}
@@ -684,13 +705,15 @@ function Stats({ video, stream, onClose }: { video: HTMLVideoElement; stream: Re
     return <div className={css.stats}><button type="button" onClick={onClose} aria-label="Close stats"><G n="close" size={18} /></button><dl>{rows.map(([k, v]) => <React.Fragment key={k}><dt>{k}</dt><dd>{v}</dd></React.Fragment>)}</dl></div>;
 }
 
-const KEYS: [string, string][] = [
-    ['k or Space', 'Play or pause'], ['j / l', 'Back or forward 10 seconds'], ['← / →', 'Back or forward 5 seconds'], ['↑ / ↓', 'Volume'],
-    ['0 to 9', 'Jump to 0% to 90%'], ['Home / End', 'Start or end'], [', / .', 'One frame, while paused'], ['< / >', 'Slower or faster'],
-    ['Shift+N / Shift+P', 'Next or previous video'], ['m', 'Mute'], ['c', 'Captions'], ['f', 'Full screen'], ['t', 'Theatre mode'], ['i', 'Small window'], ['?', 'This list'],
+// Shortcuts that go when their control is hidden, by lower-case key.
+const KEY_CONTROLS: Record<string, Control> = { m: 'volume', arrowup: 'volume', arrowdown: 'volume', c: 'captions', '<': 'speed', '>': 'speed', i: 'pip', f: 'fullscreen' };
+const KEYS: [string, string, Control?][] = [
+    ['k or Space', 'Play or pause'], ['j / l', 'Back or forward 10 seconds'], ['← / →', 'Back or forward 5 seconds'], ['↑ / ↓', 'Volume', 'volume'],
+    ['0 to 9', 'Jump to 0% to 90%'], ['Home / End', 'Start or end'], [', / .', 'One frame, while paused'], ['< / >', 'Slower or faster', 'speed'],
+    ['Shift+N / Shift+P', 'Next or previous video'], ['m', 'Mute', 'volume'], ['c', 'Captions', 'captions'], ['f', 'Full screen', 'fullscreen'], ['t', 'Theatre mode'], ['i', 'Small window', 'pip'], ['?', 'This list'],
 ];
-function Help({ series, theater, onClose }: { series: boolean; theater: boolean; onClose: () => void }) {
-    const keys = KEYS.filter(([k]) => (series || k !== 'Shift+N / Shift+P') && (theater || k !== 't'));
+function Help({ hidden, series, theater, onClose }: { hidden: (c: Control) => boolean; series: boolean; theater: boolean; onClose: () => void }) {
+    const keys = KEYS.filter(([k, , control]) => !(control && hidden(control)) && (series || k !== 'Shift+N / Shift+P') && (theater || k !== 't'));
     const ref = useRef<HTMLButtonElement>(null);
     useEffect(() => ref.current?.focus(), []);
     return (

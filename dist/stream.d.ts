@@ -4,7 +4,7 @@ export type Caption = {
     lang: string;
     label: string;
 };
-export declare function useStream(video: HTMLVideoElement | null, src: string | null, type: 'hls' | 'file' | undefined, start: number, files?: CaptionFile[]): {
+export declare function useStream(video: HTMLVideoElement | null, src: string | null, type: 'hls' | 'file' | undefined, start: number, quality: number, files?: CaptionFile[]): {
     /** Heights on offer, best first. Empty for files, and where the browser plays HLS itself. */
     heights: number[];
     /** The height playing now. */

@@ -17,6 +17,9 @@
   #list { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 0; padding: 0; list-style: none; }
   #list button, form button { font: inherit; padding: 8px 14px; border: 1px solid #cfcfcb; border-radius: 9px; background: #fff; cursor: pointer; }
   #list [aria-current] { background: #1c1d1f; border-color: #1c1d1f; color: #fff; }
+  #controls { display: flex; flex-wrap: wrap; gap: 8px 18px; }
+  #controls label { display: flex; align-items: center; gap: 6px; }
+  #controls input { flex: none; }
   form { display: flex; gap: 8px; }
   input { flex: 1; min-width: 0; font: inherit; padding: 8px 12px; border: 1px solid #cfcfcb; border-radius: 9px; background: #fff; }
   pre { overflow: auto; padding: 14px 16px; border-radius: 10px; background: #1c1d1f; color: #eee; font-size: 14px; }
@@ -34,9 +37,12 @@
     <button>Play</button>
   </form>
 
+  <h2>Choose the controls</h2>
+  <div id="controls"></div>
+
   <h2>Put it on a page</h2>
   <pre>&lt;div id="player"&gt;&lt;/div&gt;
-&lt;script src="https://cdn.jsdelivr.net/gh/skfaisal93/plavio-player@0.1.0/dist/plavio.js"&gt;&lt;/script&gt;
+&lt;script src="https://cdn.jsdelivr.net/gh/skfaisal93/plavio-player@0.2.0/dist/plavio.js"&gt;&lt;/script&gt;
 &lt;script&gt;
   Plavio.mount('#player', { src: 'https://example.com/video.m3u8', title: 'My video' });
 &lt;/script&gt;</pre>
@@ -81,6 +87,19 @@
     list.append(li);
   });
   mark(0);
+
+  const hide = new Set();
+  for (const name of ['volume', 'time', 'title', 'autoplay', 'captions', 'settings', 'speed', 'quality', 'sleep', 'pip', 'fullscreen', 'contextMenu']) {
+    const label = document.createElement('label'), box = document.createElement('input');
+    box.type = 'checkbox';
+    box.checked = true;
+    box.onchange = () => {
+      if (box.checked) hide.delete(name); else hide.add(name);
+      player.update({ hide: [...hide] });
+    };
+    label.append(box, name);
+    document.getElementById('controls').append(label);
+  }
 
   document.querySelector('form').onsubmit = e => {
     e.preventDefault();

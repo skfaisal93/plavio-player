@@ -5,6 +5,8 @@ export type Neighbor = {
     duration?: number;
     onSelect: () => void;
 };
+/** What `hide` can take away. The rest only shows when its own option is given. */
+export type Control = 'volume' | 'time' | 'title' | 'autoplay' | 'captions' | 'settings' | 'speed' | 'quality' | 'sleep' | 'pip' | 'fullscreen' | 'contextMenu';
 export type CaptionFile = {
     src: string;
     lang: string;
@@ -41,6 +43,8 @@ export type PlayerProps = {
     next?: Neighbor;
     /** 'page' listens everywhere on the page, 'focus' only while the player has the focus. */
     hotkeys?: 'page' | 'focus' | 'off';
+    /** Controls to leave out, together with their shortcuts and whatever the visitor chose for them before. */
+    hide?: Control[];
     theater?: boolean;
     /** The theatre button only shows when this is given. The page does the resizing. */
     onTheaterChange?: (on: boolean) => void;

@@ -3,7 +3,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type HlsType from 'hls.js';
 import type { HlsIFramesOnly } from 'hls.js';
 
-import { getPrefs } from './prefs';
 import type { CaptionFile } from './Player';
 
 type HlsClass = typeof HlsType;
@@ -25,12 +24,14 @@ const EMPTY: Stream = { heights: [], height: 0, captions: [], failed: false };
 const isPlaylist = (src: string) => /\.m3u8($|[?#])/i.test(src);
 const langOf = (t: { lang?: string; name: string }) => t.lang ?? t.name;
 
-export function useStream(video: HTMLVideoElement | null, src: string | null, type: 'hls' | 'file' | undefined, start: number, files?: CaptionFile[]) {
+export function useStream(video: HTMLVideoElement | null, src: string | null, type: 'hls' | 'file' | undefined, start: number, quality: number, files?: CaptionFile[]) {
     const [state, setState] = useState<Stream>(EMPTY);
     const [attempt, setAttempt] = useState(0);
     const hls = useRef<HlsType | null>(null);
     const startRef = useRef(start);
     startRef.current = start;
+    const qualityRef = useRef(quality);
+    qualityRef.current = quality;
     const filesRef = useRef(files);
     filesRef.current = files;
 
@@ -85,7 +86,7 @@ export function useStream(video: HTMLVideoElement | null, src: string | null, ty
             own.on(Hls.Events.MANIFEST_PARSED, () => {
                 const heights = [...new Set(own!.levels.map(l => l.height))].filter(Boolean).sort((a, b) => b - a);
                 setState(s => ({ ...s, heights }));
-                if (getPrefs().quality) pin(getPrefs().quality, false);
+                if (qualityRef.current) pin(qualityRef.current, false);
             });
             own.on(Hls.Events.LEVEL_SWITCHED, (_e, d) => setState(s => ({ ...s, height: own!.levels[d.level]?.height ?? 0 })));
             own.on(Hls.Events.SUBTITLE_TRACKS_UPDATED, (_e, d) => setState(s => ({ ...s, captions: d.subtitleTracks.filter(t => !t.forced).map(t => ({ lang: langOf(t), label: t.name })) })));
