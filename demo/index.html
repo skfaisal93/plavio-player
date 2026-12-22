@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plavio player demo</title>
+<meta name="description" content="Try the Plavio video player in your browser.">
+<style>
+  body { margin: 0; background: #f6f6f5; color: #1c1d1f; font: 16px/1.55 system-ui, sans-serif; }
+  main { max-width: 1040px; margin: 0 auto; padding: 28px 16px 60px; }
+  main.wide { max-width: 1500px; }
+  header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 18px; }
+  h1 { margin: 0; font-size: 22px; }
+  h2 { margin: 36px 0 10px; font-size: 18px; }
+  a { color: inherit; }
+  #player { border-radius: 14px; overflow: hidden; background: #000; aspect-ratio: 16 / 9; }
+  #list { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 0; padding: 0; list-style: none; }
+  #list button, form button { font: inherit; padding: 8px 14px; border: 1px solid #cfcfcb; border-radius: 9px; background: #fff; cursor: pointer; }
+  #list [aria-current] { background: #1c1d1f; border-color: #1c1d1f; color: #fff; }
+  form { display: flex; gap: 8px; }
+  input { flex: 1; min-width: 0; font: inherit; padding: 8px 12px; border: 1px solid #cfcfcb; border-radius: 9px; background: #fff; }
+  pre { overflow: auto; padding: 14px 16px; border-radius: 10px; background: #1c1d1f; color: #eee; font-size: 14px; }
+</style>
+</head>
+<body>
+<main>
+  <header><h1>Plavio player</h1><a href="https://github.com/skfaisal93/plavio-player">GitHub</a></header>
+  <div id="player"></div>
+  <ul id="list"></ul>
+
+  <h2>Try your own video</h2>
+  <form>
+    <input name="url" type="url" required placeholder="https://… .m3u8 or .mp4" aria-label="Video address">
+    <button>Play</button>
+  </form>
+
+  <h2>Put it on a page</h2>
+  <pre>&lt;div id="player"&gt;&lt;/div&gt;
+&lt;script src="https://cdn.jsdelivr.net/gh/skfaisal93/plavio-player@0.1.0/dist/plavio.js"&gt;&lt;/script&gt;
+&lt;script&gt;
+  Plavio.mount('#player', { src: 'https://example.com/video.m3u8', title: 'My video' });
+&lt;/script&gt;</pre>
+  <p><small>Big Buck Bunny is © Blender Foundation, CC BY 3.0.</small></p>
+</main>
+
+<script src="../dist/plavio.js"></script>
+<script>
+  const videos = [
+    { title: 'Big Buck Bunny', subtitle: 'Blender Foundation', src: 'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8', poster: './poster.jpg', duration: 634 },
+    { title: 'Captions and timeline previews', subtitle: 'Apple test stream', src: 'https://devstreaming-cdn.apple.com/videos/streaming/examples/bipbop_16x9/bipbop_16x9_variant.m3u8', poster: undefined, duration: 1800 },
+  ];
+  const list = document.getElementById('list');
+  let theater = false;
+
+  const options = i => ({
+    ...videos[i],
+    previous: videos[i - 1] && { ...videos[i - 1], onSelect: () => show(i - 1) },
+    next: videos[i + 1] && { ...videos[i + 1], onSelect: () => show(i + 1) },
+  });
+  const player = Plavio.mount('#player', {
+    ...options(0),
+    theater,
+    onTheaterChange: on => {
+      theater = on;
+      document.querySelector('main').classList.toggle('wide', on);
+      player.update({ theater });
+    },
+  });
+  function show(i) {
+    player.update(options(i));
+    mark(i);
+  }
+  function mark(i) {
+    [...list.querySelectorAll('button')].forEach((b, n) => b.toggleAttribute('aria-current', n === i));
+  }
+  videos.forEach((v, i) => {
+    const li = document.createElement('li'), b = document.createElement('button');
+    b.textContent = v.title;
+    b.onclick = () => show(i);
+    li.append(b);
+    list.append(li);
+  });
+  mark(0);
+
+  document.querySelector('form').onsubmit = e => {
+    e.preventDefault();
+    player.update({ src: e.target.url.value, title: 'Your video', subtitle: '', poster: undefined, previous: undefined, next: undefined });
+    mark(-1);
+    scrollTo({ top: 0, behavior: 'smooth' });
+  };
+</script>
+</body>
+</html>
